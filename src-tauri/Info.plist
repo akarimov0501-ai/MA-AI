@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>MA Tarjimon ovozli xabarni modelga yuborish uchun mikrofondan foydalanadi. Ovoz kompyuterdan tashqariga chiqmaydi.</string>
+  <string>MA AI ovozli xabarni modelga yuborish uchun mikrofondan foydalanadi. Ovoz kompyuterdan tashqariga chiqmaydi.</string>
 </dict>
 </plist>

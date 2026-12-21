@@ -24,7 +24,7 @@ function defaultVariant() {
   throw new Error("Only Windows and macOS builds are supported. Set LLAMA_VARIANT to override.");
 }
 
-const headers = { "User-Agent": "ma-tarjimon-build", Accept: "application/vnd.github+json" };
+const headers = { "User-Agent": "ma-ai-build", Accept: "application/vnd.github+json" };
 if (process.env.GITHUB_TOKEN) headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
 
 const tag = process.env.LLAMA_TAG?.trim();

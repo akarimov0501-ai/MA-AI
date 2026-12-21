@@ -1,7 +1,7 @@
 [package]
 name = "ma-tarjimon"
 version = "0.1.0"
-description = "MA Tarjimon — offline English ⇄ Uzbek translator (TranslateGemma-4B Uzbek)"
+description = "MA AI — offline Tarjima, OCR (Bitik AI 1), Chat va Canvas"
 authors = ["Muhammadaziz (MA)"]
 edition = "2021"
 

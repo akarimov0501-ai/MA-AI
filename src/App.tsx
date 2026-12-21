@@ -6,6 +6,7 @@ import Chat from "./Chat";
 import Models from "./Models";
 import Ocr from "./Ocr";
 import Translator from "./Translator";
+import type { ApiConfig } from "./llm";
 import { store, type ModelKind } from "./store";
 
 type Status = "none" | "loading" | "ready" | "error";
@@ -45,7 +46,36 @@ export default function App() {
   const [temperature, setTemperature] = useState(() => store.number("temperature", 0));
   const [showSettings, setShowSettings] = useState(false);
 
+  const [api, setApi] = useState<ApiConfig>(() => ({
+    enabled: store.get("api.enabled") === "1",
+    baseUrl: store.get("api.baseUrl") ?? "",
+    model: store.get("api.model") ?? "Muhammadaziz3101/BitikAI-v1",
+  }));
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [apiKeySavedMsg, setApiKeySavedMsg] = useState("");
+
   useEffect(() => store.set("view", view), [view]);
+  useEffect(() => {
+    store.set("api.enabled", api.enabled ? "1" : "0");
+    store.set("api.baseUrl", api.baseUrl);
+    store.set("api.model", api.model);
+  }, [api]);
+  useEffect(() => {
+    invoke<boolean>("api_has_key").then(setHasApiKey).catch(() => {});
+  }, []);
+
+  async function saveApiKey() {
+    try {
+      await invoke("api_set_key", { value: apiKeyDraft });
+      setHasApiKey(!!apiKeyDraft.trim());
+      setApiKeyDraft("");
+      setApiKeySavedMsg(apiKeyDraft.trim() ? "Saqlandi ✓" : "O'chirildi");
+      setTimeout(() => setApiKeySavedMsg(""), 2000);
+    } catch (e) {
+      setLoadError(String(e));
+    }
+  }
 
   const loadModel = useCallback(async (path: string, gpu: boolean, ks: KindSetting, ctx: number, proj?: Projector) => {
     setStatus("loading");
@@ -197,6 +227,11 @@ export default function App() {
               Ovoz
             </span>
           )}
+          {api.enabled && api.baseUrl.trim() && api.model.trim() && (
+            <span className="badge" title={`OCR API: ${api.model}`}>
+              API
+            </span>
+          )}
           <label className="gpu" title="Video karta (GPU) bo'lsa tezroq ishlaydi">
             <input type="checkbox" checked={useGpu} onChange={toggleGpu} disabled={loading} />
             GPU
@@ -267,6 +302,51 @@ export default function App() {
               </>
             )}
           </p>
+          <div className="api-settings">
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={api.enabled}
+                onChange={(e) => setApi((a) => ({ ...a, enabled: e.target.checked }))}
+              />
+              <span>OCR uchun API orqali ulanish (OpenAI-mos server)</span>
+            </label>
+            {api.enabled && (
+              <div className="api-grid">
+                <label>
+                  <span>Base URL</span>
+                  <input
+                    value={api.baseUrl}
+                    onChange={(e) => setApi((a) => ({ ...a, baseUrl: e.target.value }))}
+                    placeholder="https://.../v1 yoki http://localhost:8000/v1"
+                  />
+                </label>
+                <label>
+                  <span>Model</span>
+                  <input
+                    value={api.model}
+                    onChange={(e) => setApi((a) => ({ ...a, model: e.target.value }))}
+                    placeholder="Muhammadaziz3101/BitikAI-v1"
+                  />
+                </label>
+                <label>
+                  <span>API kalit ({hasApiKey ? "saqlangan ✓" : "ixtiyoriy"})</span>
+                  <span className="row">
+                    <input
+                      type="password"
+                      value={apiKeyDraft}
+                      onChange={(e) => setApiKeyDraft(e.target.value)}
+                      placeholder="sk-… / hf_… (bo'sh = o'chirish)"
+                      autoComplete="off"
+                    />
+                    <button className="ghost" type="button" onClick={saveApiKey}>
+                      {apiKeySavedMsg || "Saqlash"}
+                    </button>
+                  </span>
+                </label>
+              </div>
+            )}
+          </div>
         </section>
       )}
 
@@ -301,7 +381,9 @@ export default function App() {
           ready={ready}
           kind={kind}
           vision={!!engine?.vision}
+          api={api}
           onOpenModels={() => setView("models")}
+          onOpenSettings={() => setShowSettings(true)}
           onOpenCanvas={openInCanvas}
           onSendToTranslate={sendToTranslate}
         />

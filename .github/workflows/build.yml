@@ -25,10 +25,7 @@ jobs:
             os: macos-latest
             llama_variant: macos-arm64
             bundles: dmg
-          - name: macos-x64
-            os: macos-15-intel
-            llama_variant: macos-x64
-            bundles: dmg
+          # Note: latest ggml-org/llama.cpp releases no longer publish macos-x64 prebuilt binaries.
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

@@ -1,4 +1,4 @@
-//! MA Tarjimon backend.
+//! MA AI backend.
 //!
 //! Runs a bundled llama.cpp `llama-server` (from `resources/llama/`) on a free local port
 //! with the .gguf model the user picked. Two model kinds:
@@ -646,6 +646,7 @@ async fn chat(
     system: Option<String>,
     temperature: Option<f32>,
     thinking: Option<bool>,
+    max_tokens: Option<u32>,
     on_event: Channel<ChatEvent>,
 ) -> Result<(), String> {
     let (port, mode) = current(&state)?;
@@ -658,13 +659,16 @@ TranslateGemma faqat tarjima qiladi — u bilan Tarjimon rejimidan foydalaning."
     }
     cancel.0.store(false, Ordering::SeqCst);
 
-    let body = json!({
+    let mut body = json!({
         "messages": chat_messages(system.as_deref(), &messages)?,
         "temperature": temperature.unwrap_or(0.7).clamp(0.0, 2.0),
         "stream": true,
         "cache_prompt": true,
         "chat_template_kwargs": { "enable_thinking": thinking.unwrap_or(false) }
     });
+    if let Some(m) = max_tokens {
+        body["max_tokens"] = json!(m.clamp(64, 16_384));
+    }
     let mut resp = reqwest::Client::new()
         .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
         .json(&body)
@@ -743,7 +747,7 @@ pub fn run() {
             hf::system_info
         ])
         .build(tauri::generate_context!())
-        .expect("error while building MA Tarjimon");
+        .expect("error while building MA AI");
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {

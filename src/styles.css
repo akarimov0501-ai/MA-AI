@@ -460,3 +460,47 @@ button:disabled { cursor: default; opacity: 0.5; }
   .swap { transform: rotate(90deg); }
   .hint { display: none; }
 }
+
+.ocr-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.ocr-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ocr-field { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.ocr-field select {
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 10px;
+}
+.ocr-prompt {
+  font: 14px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  resize: vertical;
+  outline: none;
+}
+.ocr-prompt:focus { border-color: var(--accent); }
+.ocr-panes {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+.ocr-drop {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .ocr-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+}

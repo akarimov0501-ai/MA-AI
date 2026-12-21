@@ -21,6 +21,8 @@ type Download = {
 
 const FEATURED: { id: string; note: string }[] = [
   { id: "Muhammadaziz3101/translategemma-4b-uzbek-gguf", note: "MA Tarjimon modeli — English ⇄ O'zbek tarjima uchun eng yaxshisi" },
+  // GGUF + mmproj repo tayyor bo'lganda nomini moslang (ochiq bepul versiya: BitikAI v1).
+  { id: "Muhammadaziz3101/BitikAI-v1-gguf", note: "BitikAI v1 — O'zbekcha OCR (fiskal chek, jadval, hujjat, internetsiz)" },
   { id: "ggml-org/gemma-3-4b-it-GGUF", note: "Umumiy chat + rasmni tushunadi, ko'p tilli" },
   { id: "ggml-org/Qwen2.5-Omni-3B-GGUF", note: "Chat + rasm + ovoz (mikrofon bilan gaplashish)" },
   { id: "Qwen/Qwen3-4B-GGUF", note: "Tez umumiy chat model, \"o'ylash\" rejimi bilan" },

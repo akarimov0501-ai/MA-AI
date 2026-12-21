@@ -4,13 +4,14 @@ import { open } from "@tauri-apps/plugin-dialog";
 import Canvas from "./Canvas";
 import Chat from "./Chat";
 import Models from "./Models";
+import Ocr from "./Ocr";
 import Translator from "./Translator";
 import { store, type ModelKind } from "./store";
 
 type Status = "none" | "loading" | "ready" | "error";
 /** Model kind the user asked for in settings. */
 type KindSetting = "auto" | ModelKind;
-type View = "translate" | "chat" | "canvas" | "models";
+type View = "translate" | "ocr" | "chat" | "canvas" | "models";
 /** "auto" = look for *mmproj*.gguf next to the model, "none" = text only, otherwise a path. */
 type Projector = string;
 
@@ -25,7 +26,7 @@ function fileName(path: string) {
 export default function App() {
   const [view, setView] = useState<View>(() => {
     const v = store.get("view");
-    return v === "chat" || v === "canvas" || v === "models" ? v : "translate";
+    return v === "ocr" || v === "chat" || v === "canvas" || v === "models" ? v : "translate";
   });
   const [modelPath, setModelPath] = useState<string | null>(() => store.get("modelPath"));
   const [useGpu, setUseGpu] = useState(() => store.get("useGpu") !== "0");
@@ -35,6 +36,7 @@ export default function App() {
   const [engine, setEngine] = useState<EngineInfo | null>(null);
   const [projector, setProjector] = useState<Projector>(() => store.get("mmproj") || "auto");
   const [canvasIn, setCanvasIn] = useState<{ text: string; name: string | null; nonce: number } | null>(null);
+  const [translateIn, setTranslateIn] = useState<{ text: string; name: string | null; nonce: number } | null>(null);
 
   const [kindSetting, setKindSetting] = useState<KindSetting>(
     () => (store.get("promptMode") as KindSetting | null) ?? "auto",
@@ -128,6 +130,11 @@ export default function App() {
     setView("canvas");
   }
 
+  function sendToTranslate(text: string, name: string | null) {
+    setTranslateIn({ text, name, nonce: Date.now() });
+    setView("translate");
+  }
+
   function changeTemperature(t: number) {
     setTemperature(t);
     store.set("temperature", String(t));
@@ -141,10 +148,13 @@ export default function App() {
       <header className="top">
         <div className="brand">
           <span className="logo">MA</span>
-          <span className="title">Tarjimon</span>
+          <span className="title">AI</span>
           <nav className="tabs" role="tablist" aria-label="Rejim">
             <button role="tab" aria-selected={view === "translate"} onClick={() => setView("translate")}>
               Tarjimon
+            </button>
+            <button role="tab" aria-selected={view === "ocr"} onClick={() => setView("ocr")}>
+              OCR
             </button>
             <button role="tab" aria-selected={view === "chat"} onClick={() => setView("chat")}>
               Chat
@@ -275,7 +285,7 @@ export default function App() {
       )}
       {loadError && <pre className="error">{loadError}</pre>}
 
-      {/* Both views stay mounted so switching tabs keeps text, progress and a running chat. */}
+      {/* All views stay mounted so switching tabs keeps text, progress and a running chat. */}
       <div className="view" hidden={view !== "translate"}>
         <Translator
           ready={ready}
@@ -283,6 +293,17 @@ export default function App() {
           vision={!!engine?.vision}
           temperature={temperature}
           onOpenCanvas={openInCanvas}
+          incoming={translateIn}
+        />
+      </div>
+      <div className="view" hidden={view !== "ocr"}>
+        <Ocr
+          ready={ready}
+          kind={kind}
+          vision={!!engine?.vision}
+          onOpenModels={() => setView("models")}
+          onOpenCanvas={openInCanvas}
+          onSendToTranslate={sendToTranslate}
         />
       </div>
       <div className="view" hidden={view !== "chat"}>

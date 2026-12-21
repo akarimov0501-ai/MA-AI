@@ -25,9 +25,11 @@ type Props = {
   temperature: number;
   /** Opens the current source and translation in Canvas for editing. */
   onOpenCanvas: (text: string, docName: string | null) => void;
+  /** Text sent from OCR ("Tarjimonga yuborish"); `nonce` changes on every send. */
+  incoming?: { text: string; name: string | null; nonce: number } | null;
 };
 
-export default function Translator({ ready, kind, vision, temperature, onOpenCanvas }: Props) {
+export default function Translator({ ready, kind, vision, temperature, onOpenCanvas, incoming }: Props) {
   const [src, setSrc] = useState(() => store.get("src") ?? "en");
   const [tgt, setTgt] = useState(() => store.get("tgt") ?? "uz");
   const [input, setInput] = useState("");
@@ -51,6 +53,17 @@ export default function Translator({ ready, kind, vision, temperature, onOpenCan
   useEffect(() => store.set("src", src), [src]);
   useEffect(() => store.set("tgt", tgt), [tgt]);
   useEffect(() => () => stopSpeaking(), []);
+
+  useEffect(() => {
+    if (!incoming) return;
+    setImage(null);
+    setDocName(incoming.name);
+    setInput(incoming.text);
+    setOutput("");
+    setError("");
+    setNotice("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming?.nonce]);
 
   // TranslateGemma only knows en ⇄ uz: snap other language choices back.
   useEffect(() => {

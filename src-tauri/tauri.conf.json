@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "MA Tarjimon",
+  "productName": "MA AI",
   "version": "0.1.0",
   "identifier": "uz.ma.tarjimon",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "MA Tarjimon",
+        "title": "MA AI",
         "width": 1040,
         "height": 680,
         "minWidth": 720,
@@ -36,8 +36,8 @@
     "resources": {
       "resources/llama/": "llama/"
     },
-    "shortDescription": "Offline English ⇄ O'zbek tarjimon",
-    "longDescription": "MA Tarjimon — internetsiz ishlaydigan English ⇄ O'zbek tarjimon. TranslateGemma-4B asosidagi MA modeli kompyuterning o'zida ishlaydi.",
+    "shortDescription": "Offline Tarjima · OCR · Chat · Canvas",
+    "longDescription": "MA AI — internetsiz ishlaydigan Tarjima, OCR (BitikAI), Chat va Canvas ilovasi. Modellar kompyuterning o'zida ishlaydi.",
     "windows": {
       "nsis": {
         "languages": ["English"],

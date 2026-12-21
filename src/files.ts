@@ -62,7 +62,7 @@ export function docxXmlToText(xml: string): string {
   return lines.join("\n");
 }
 
-async function readPdf(file: File): Promise<string> {
+async function loadPdfjs() {
   // pdf.js 4 needs Promise.withResolvers, missing in older macOS WebKit.
   const P = Promise as unknown as { withResolvers?: unknown };
   if (!P.withResolvers) {
@@ -79,6 +79,11 @@ async function readPdf(file: File): Promise<string> {
   const pdfjs = await import("pdfjs-dist");
   const { default: workerUrl } = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  return pdfjs;
+}
+
+async function readPdf(file: File): Promise<string> {
+  const pdfjs = await loadPdfjs();
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const pages: string[] = [];
   for (let i = 1; i <= pdf.numPages; i++) {
@@ -91,6 +96,28 @@ async function readPdf(file: File): Promise<string> {
     pages.push(page.trim());
   }
   return pages.join("\n\n");
+}
+
+/** Renders each page of a PDF to a JPEG data URL scaled so its longest side is at most `maxSide`. */
+export async function renderPdfPages(file: File, maxSide = 1280): Promise<{ page: number; dataUrl: string }[]> {
+  const pdfjs = await loadPdfjs();
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const out: { page: number; dataUrl: string }[] = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.max(0.5, Math.min(3, maxSide / Math.max(base.width, base.height)));
+    const vp = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(vp.width));
+    canvas.height = Math.max(1, Math.round(vp.height));
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    out.push({ page: i, dataUrl: canvas.toDataURL("image/jpeg", 0.92) });
+  }
+  return out;
 }
 
 /** Subtitle numbering, timing and header lines: kept as they are, never translated. */
@@ -110,7 +137,7 @@ export function isSubtitleFile(name: string | null | undefined) {
 const MAX_IMAGE_SIDE = 1536;
 
 /** Returns a data URL. Large photos are scaled down so requests stay small and fast. */
-export async function readImage(file: File): Promise<string> {
+export async function readImage(file: File, maxSide = MAX_IMAGE_SIDE): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -119,12 +146,12 @@ export async function readImage(file: File): Promise<string> {
       i.onerror = () => reject(new Error(`${file.name}: rasm o'qilmadi.`));
       i.src = url;
     });
-    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(img.width, img.height));
+    const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(img.width * scale));
     canvas.height = Math.max(1, Math.round(img.height * scale));
     canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL(file.type === "image/png" ? "image/png" : "image/jpeg", 0.9);
+    return canvas.toDataURL(file.type === "image/png" ? "image/png" : "image/jpeg", 0.92);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -198,7 +225,7 @@ export async function startRecording(): Promise<{ stop: () => Promise<AudioClip>
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch {
-    throw new Error("Mikrofonga ruxsat berilmadi. Tizim sozlamalarida MA Tarjimon uchun mikrofonni yoqing.");
+    throw new Error("Mikrofonga ruxsat berilmadi. Tizim sozlamalarida MA AI uchun mikrofonni yoqing.");
   }
   const rec = new MediaRecorder(stream);
   const chunks: Blob[] = [];
@@ -297,17 +324,29 @@ export async function buildDocx(text: string): Promise<Uint8Array> {
   return zip.generateAsync({ type: "uint8array" });
 }
 
-/** Asks where to save, then writes `.txt` / `.srt` / `.md` as UTF-8 or `.docx` as Word. Returns false if cancelled. */
+/** Asks where to save, then writes UTF-8 text (or `.docx` as Word). Returns false if cancelled. */
 export async function saveTextAs(text: string, defaultName: string): Promise<boolean> {
   const path = await save({
     defaultPath: defaultName,
     filters: [
-      { name: "Matn", extensions: ["txt", "md", "srt", "vtt"] },
+      { name: "Matn", extensions: ["txt", "md", "srt", "vtt", "json", "csv"] },
       { name: "Word", extensions: ["docx"] },
     ],
   });
   if (!path) return false;
   const bytes = ext(path) === "docx" ? await buildDocx(text) : new TextEncoder().encode(text);
+  await invoke("save_file", { path, data: Array.from(bytes) });
+  return true;
+}
+
+/** Saves text directly with a specific extension filter (used by OCR export buttons). */
+export async function saveAsExt(text: string, defaultName: string, filterName: string, extension: string): Promise<boolean> {
+  const path = await save({
+    defaultPath: defaultName,
+    filters: [{ name: filterName, extensions: [extension] }],
+  });
+  if (!path) return false;
+  const bytes = new TextEncoder().encode(text);
   await invoke("save_file", { path, data: Array.from(bytes) });
   return true;
 }

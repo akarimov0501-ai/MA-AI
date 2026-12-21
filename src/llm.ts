@@ -10,7 +10,7 @@ type ChatEvent = { type: "delta"; text: string } | { type: "reasoning"; text: st
  */
 export async function ask(
   prompt: string,
-  opts: { images?: string[]; temperature?: number; system?: string; onText?: (soFar: string) => void } = {},
+  opts: { images?: string[]; temperature?: number; maxTokens?: number; system?: string; onText?: (soFar: string) => void } = {},
 ): Promise<string> {
   let text = "";
   const channel = new Channel<ChatEvent>();
@@ -25,6 +25,7 @@ export async function ask(
     system: opts.system ?? null,
     temperature: opts.temperature ?? 0.3,
     thinking: false,
+    maxTokens: opts.maxTokens ?? null,
     onEvent: channel,
   });
   return text.trim();

@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { IMAGE_ACCEPT, readImage, renderPdfPages, saveAsExt } from "./files";
-import { ask, stopAsk } from "./llm";
+import { apiAsk, ask, stopAsk, type ApiConfig } from "./llm";
 import { store, type ModelKind } from "./store";
 
 type Props = {
   ready: boolean;
   kind: ModelKind | null;
   vision: boolean;
+  api: ApiConfig;
   onOpenModels: () => void;
+  onOpenSettings: () => void;
   onOpenCanvas: (text: string, docName: string | null) => void;
   onSendToTranslate: (text: string, docName: string | null) => void;
 };
@@ -166,7 +168,7 @@ function baseName(fileName: string | null): string {
   return dot > 0 ? fileName.slice(0, dot) : fileName;
 }
 
-export default function Ocr({ ready, kind, vision, onOpenModels, onOpenCanvas, onSendToTranslate }: Props) {
+export default function Ocr({ ready, kind, vision, api, onOpenModels, onOpenSettings, onOpenCanvas, onSendToTranslate }: Props) {
   const [presetId, setPresetId] = useState(() => store.get("ocr.preset") ?? "receipt");
   const [customPrompt, setCustomPrompt] = useState(() => store.get("ocr.customPrompt") ?? "");
   const [maxSide, setMaxSide] = useState<number>(() => {
@@ -199,7 +201,9 @@ export default function Ocr({ ready, kind, vision, onOpenModels, onOpenCanvas, o
 
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
   const promptText = preset.id === "custom" ? customPrompt.trim() : preset.prompt;
+  const apiOk = api.enabled && !!api.baseUrl.trim() && !!api.model.trim();
   const visionOk = ready && kind === "chat" && vision;
+  const canRun = apiOk || visionOk;
   const currentPage = pages[pageIdx] ?? null;
 
   useEffect(() => store.set("ocr.preset", presetId), [presetId]);
@@ -270,7 +274,7 @@ export default function Ocr({ ready, kind, vision, onOpenModels, onOpenCanvas, o
   }
 
   async function runOcr() {
-    if (!visionOk || busy || preparing || !currentPage || !promptText) return;
+    if (!canRun || busy || preparing || !currentPage || !promptText) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -286,11 +290,11 @@ export default function Ocr({ ready, kind, vision, onOpenModels, onOpenCanvas, o
         if (cancelRef.current) break;
         const p = targetPages[i];
         setProgress(targetPages.length > 1 ? `Sahifa ${p.page} / ${pages.length}` : "");
-        const raw = await ask(promptText, {
+        const reqOpts = {
           images: [p.dataUrl],
           temperature: 0,
           maxTokens,
-          onText: (soFar) => {
+          onText: (soFar: string) => {
             const cleaned = cleanOcrText(soFar);
             if (targetPages.length === 1) {
               setOutput(cleaned);
@@ -298,7 +302,8 @@ export default function Ocr({ ready, kind, vision, onOpenModels, onOpenCanvas, o
               setOutput([...results, `## Sahifa ${p.page}\n\n${cleaned}`].join("\n\n---\n\n"));
             }
           },
-        });
+        };
+        const raw = apiOk ? await apiAsk(api, promptText, reqOpts) : await ask(promptText, reqOpts);
         const cleaned = cleanOcrText(raw).trim();
         if (targetPages.length === 1) {
           if (preset.isJson) {
@@ -358,16 +363,27 @@ export default function Ocr({ ready, kind, vision, onOpenModels, onOpenCanvas, o
     }
   }
 
+  function onKeyDown(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+      e.preventDefault();
+      runOcr();
+    }
+  }
+
   return (
-    <div className="ocr-wrap" onPaste={onPaste}>
-      {!visionOk && (
+    <div className="ocr-wrap" onPaste={onPaste} onKeyDown={onKeyDown}>
+      {!canRun && (
         <div className="notice">
-          <b>OCR</b> rejimi uchun rasmni tushunadigan model (masalan, <b>BitikAI</b>) va uning <code>mmproj</code> fayli
-          kerak.{" "}
+          <b>OCR</b> rejimi uchun asosiy tavsiya — <b>Bitik AI 1</b> modeli (alohida yuklab olinadi) va uning{" "}
+          <code>mmproj</code> fayli kerak, yoki API orqali ulaning.{" "}
           <button className="link inline" onClick={onOpenModels}>
             Modellar
           </button>{" "}
-          bo'limidan modelni yuklab oling yoki ishga tushiring.
+          bo'limidan <b>Bitik AI 1</b> ni yuklab oling yoki{" "}
+          <button className="link inline" onClick={onOpenSettings}>
+            Sozlamalar
+          </button>{" "}
+          da API ni yoqing.
         </div>
       )}
       {error && <pre className="error">{error}</pre>}
@@ -540,13 +556,15 @@ export default function Ocr({ ready, kind, vision, onOpenModels, onOpenCanvas, o
       </main>
 
       <footer className="bottom">
-        <span className="muted hint">temperature: 0 · deterministik OCR</span>
+        <span className="muted hint">
+          Ctrl + Enter — OCR · {apiOk ? `API: ${api.model}` : "Lokal (llama.cpp)"} · temperature: 0
+        </span>
         {busy ? (
           <button className="primary" onClick={stop}>
             To'xtatish
           </button>
         ) : (
-          <button className="primary" onClick={runOcr} disabled={!visionOk || !currentPage || preparing || !promptText}>
+          <button className="primary" onClick={runOcr} disabled={!canRun || !currentPage || preparing || !promptText}>
             O'qib olish (OCR)
           </button>
         )}

@@ -8,7 +8,7 @@ Windows (`.exe`) va macOS (`.dmg`) o'rnatuvchilari **Actions → Build installer
 
 ## Ilova haqida
 
-- **Platformalar:** Windows (x64), macOS (Apple Silicon va Intel)
+- **Platformalar:** Windows (x64), macOS (Apple Silicon)
 - **Texnologiya:** Tauri 2 + React + `llama.cpp` (`llama-server`)
 - **Maxfiylik:** barcha tarjima, OCR va suhbatlar kompyuteringizning o'zida bajariladi, internet kerak emas.
 - **Moslik:** eski `MA Tarjimon` foydalanuvchilarining sozlamalari, yuklab olingan modellari va HF tokeni saqlanib qoladi (`identifier: uz.ma.tarjimon`).
@@ -24,7 +24,9 @@ Yuqori menyuda **`Tarjimon · OCR · Chat · Canvas · Modellar`** joylashgan. H
   - 5 ta tayyor rejim: **Fiskal chek → JSON**, **Hisob-faktura → Jadval (MD)**, **Maqola / Kitob → Markdown**, **2-ustunli gazeta → Markdown**, **Rasmiy hujjat → Markdown** + **O'z ko'rsatmam**.
   - Deterministik chiqish (`temperature: 0`, `max_tokens: 1024/2048/4096`), `<think></think>` prefiksini tozalash, JSON validatsiya (`JSON to'g'ri` / `JSON xato`).
   - Eksport va uzatish: **`.json`**, **`.md`**, **`.txt`**, **`.csv`** (Excel uchun UTF-8 BOM bilan), nusxalash, **Tarjimonga yuborish** (`OCR → Tarjimon`) va **Canvas'da ochish** (`OCR → Canvas`).
-  - *Eslatma:* ochiq bepul **`BitikAI v1`** modeli bilan ishlaydi. Yuqori aniqlikdagi yopiq **`BitikAI v4` (96.4%)** modeli HF token (Credential Manager / Keychain) orqali ruxsati bor mijozlar / B2B foydalanuvchilar uchun yuklanadi.
+  - *Asosiy OCR tavsiyasi:* **`Bitik AI 1`** ([`Muhammadaziz3101/BitikAI-v1-gguf`](https://huggingface.co/Muhammadaziz3101/BitikAI-v1-gguf)) — `MA AI` o'rnatuvchisi ichiga qo'shilmaydi, **Modellar** bo'limidan alohida yuklab olinadi.
+  - *API orqali ulanish:* **Sozlamalar** bo'limida OpenAI-mos API (`Base URL`, `Model`, OS keychain'da saqlanadigan `API kalit`) yoqib, tashqi yoki lokal server (vLLM, Ollama, Bitik AI API) orqali ham OCR ishlatish mumkin.
+  - *B2B / yuqori aniqlik:* yopiq **`BitikAI v4` (96.4%)** modeli HF token (Credential Manager / Keychain) orqali ruxsati bor mijozlar uchun yuklanadi.
 - **Chat:** streaming suhbat, system prompt, temperature, "o'ylash" rejimi, fayl/rasm/audio biriktirish, mikrofon (16 kHz WAV), ovozli suhbat.
 - **Canvas:** hujjat muharriri, belgilangan qismga amallar (tarjima, imlo, rasmiyroq, soddaroq, qisqartirish, kengaytirish, o'z ko'rsatmangiz), 50 tagacha versiya (Orqaga/Oldinga).
 - **Modellar:** Hugging Face'dan GGUF qidirish, RAM'ga moslik va tavsiya, `mmproj` ni avtomatik yuklash, uzilgan yuklashni davom ettirish, mahalliy kutubxona va xavfsiz HF token saqlash.
@@ -49,7 +51,6 @@ Yuqori menyuda **`Tarjimon · OCR · Chat · Canvas · Modellar`** joylashgan. H
 2. Artifact'lar:
    - `MA-AI-windows-x64` → `.exe` o'rnatuvchi
    - `MA-AI-macos-arm64` → `.dmg` (Apple Silicon)
-   - `MA-AI-macos-x64` → `.dmg` (Intel Mac)
 
 Muayyan `llama.cpp` versiyasini qotirish uchun Run workflow oynasida `llama_tag` ni kiriting.
 

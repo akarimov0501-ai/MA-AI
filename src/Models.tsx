@@ -19,10 +19,14 @@ type Download = {
   finished?: string;
 };
 
-const FEATURED: { id: string; note: string }[] = [
-  { id: "Muhammadaziz3101/translategemma-4b-uzbek-gguf", note: "MA Tarjimon modeli — English ⇄ O'zbek tarjima uchun eng yaxshisi" },
-  // GGUF + mmproj repo tayyor bo'lganda nomini moslang (ochiq bepul versiya: BitikAI v1).
-  { id: "Muhammadaziz3101/BitikAI-v1-gguf", note: "BitikAI v1 — O'zbekcha OCR (fiskal chek, jadval, hujjat, internetsiz)" },
+const FEATURED: { id: string; title?: string; note: string; badge?: string }[] = [
+  {
+    id: "Muhammadaziz3101/BitikAI-v1-gguf",
+    title: "Bitik AI 1",
+    note: "Asosiy OCR tavsiyasi — o'zbekcha fiskal chek, jadval, hujjat (alohida yuklab olinadi, MA AI ichiga qo'shilmaydi)",
+    badge: "★ Asosiy tavsiya",
+  },
+  { id: "Muhammadaziz3101/translategemma-4b-uzbek-gguf", note: "MA modeli — English ⇄ O'zbek tarjima uchun eng yaxshisi" },
   { id: "ggml-org/gemma-3-4b-it-GGUF", note: "Umumiy chat + rasmni tushunadi, ko'p tilli" },
   { id: "ggml-org/Qwen2.5-Omni-3B-GGUF", note: "Chat + rasm + ovoz (mikrofon bilan gaplashish)" },
   { id: "Qwen/Qwen3-4B-GGUF", note: "Tez umumiy chat model, \"o'ylash\" rejimi bilan" },
@@ -191,9 +195,9 @@ export default function Models({ onLoad, currentModel, loading }: Props) {
     }
   }
 
-  const list: { id: string; note?: string; hit?: RepoHit }[] = hits
+  const list: { id: string; title?: string; note?: string; badge?: string; hit?: RepoHit }[] = hits
     ? hits.map((h) => ({ id: h.id, hit: h }))
-    : FEATURED.map((f) => ({ id: f.id, note: f.note }));
+    : FEATURED.map((f) => ({ id: f.id, title: f.title, note: f.note, badge: f.badge }));
   const mm = files ? pickMmproj(files) : null;
   const extra = withMmproj && mm ? mm.size : 0;
   const rec = files ? recommend(files, ram, extra) : null;
@@ -348,7 +352,10 @@ export default function Models({ onLoad, currentModel, loading }: Props) {
             {list.map((r) => (
               <div key={r.id} className={`repo${repo === r.id ? " open" : ""}`}>
                 <button className="repo-head" onClick={() => (repo === r.id ? setRepo(null) : openRepo(r.id))} aria-expanded={repo === r.id}>
-                  <span className="item-title">{r.id}</span>
+                  <span className="item-title">
+                    {r.title ? `${r.title} (${r.id})` : r.id}{" "}
+                    {r.badge && <span className="tag rec">{r.badge}</span>}
+                  </span>
                   <span className="muted item-sub">
                     {r.note}
                     {r.hit && (

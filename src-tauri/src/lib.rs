@@ -637,53 +637,16 @@ fn chat_messages(system: Option<&str>, turns: &[ChatTurn]) -> Result<Vec<Value>,
     Ok(out)
 }
 
-/// Sends the conversation to the model and streams the answer back through `on_event`.
-#[tauri::command]
-async fn chat(
-    state: State<'_, EngineState>,
-    cancel: State<'_, ChatCancel>,
-    messages: Vec<ChatTurn>,
-    system: Option<String>,
-    temperature: Option<f32>,
-    thinking: Option<bool>,
-    max_tokens: Option<u32>,
-    on_event: Channel<ChatEvent>,
+async fn stream_chat_response(
+    mut resp: reqwest::Response,
+    cancel: &ChatCancel,
+    on_event: &Channel<ChatEvent>,
 ) -> Result<(), String> {
-    let (port, mode) = current(&state)?;
-    if mode == Mode::TranslateGemma {
-        return Err(
-            "Chat rejimi uchun umumiy model kerak (Qwen, Llama, Gemma…). \
-TranslateGemma faqat tarjima qiladi — u bilan Tarjimon rejimidan foydalaning."
-                .into(),
-        );
-    }
-    cancel.0.store(false, Ordering::SeqCst);
-
-    let mut body = json!({
-        "messages": chat_messages(system.as_deref(), &messages)?,
-        "temperature": temperature.unwrap_or(0.7).clamp(0.0, 2.0),
-        "stream": true,
-        "cache_prompt": true,
-        "chat_template_kwargs": { "enable_thinking": thinking.unwrap_or(false) }
-    });
-    if let Some(m) = max_tokens {
-        body["max_tokens"] = json!(m.clamp(64, 16_384));
-    }
-    let mut resp = reqwest::Client::new()
-        .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
-        .json(&body)
-        .send()
-        .await
-        .map_err(|e| format!("Chat xatosi: {e}"))?;
-    if !resp.status().is_success() {
-        return Err(http_error(resp).await);
-    }
-
     // SSE lines can be split across chunks (and inside a UTF-8 character), so buffer bytes.
     let mut buf: Vec<u8> = Vec::new();
     loop {
         if cancel.0.load(Ordering::SeqCst) {
-            // Dropping `resp` closes the connection; llama-server then stops generating.
+            // Dropping `resp` closes the connection; server then stops generating.
             let _ = on_event.send(ChatEvent::Done { stopped: true });
             return Ok(());
         }
@@ -717,6 +680,150 @@ TranslateGemma faqat tarjima qiladi — u bilan Tarjimon rejimidan foydalaning."
     Ok(())
 }
 
+/// Sends the conversation to the model and streams the answer back through `on_event`.
+#[tauri::command]
+async fn chat(
+    state: State<'_, EngineState>,
+    cancel: State<'_, ChatCancel>,
+    messages: Vec<ChatTurn>,
+    system: Option<String>,
+    temperature: Option<f32>,
+    thinking: Option<bool>,
+    max_tokens: Option<u32>,
+    on_event: Channel<ChatEvent>,
+) -> Result<(), String> {
+    let (port, mode) = current(&state)?;
+    if mode == Mode::TranslateGemma {
+        return Err(
+            "Chat rejimi uchun umumiy model kerak (Qwen, Llama, Gemma…). \
+TranslateGemma faqat tarjima qiladi — u bilan Tarjimon rejimidan foydalaning."
+                .into(),
+        );
+    }
+    cancel.0.store(false, Ordering::SeqCst);
+
+    let mut body = json!({
+        "messages": chat_messages(system.as_deref(), &messages)?,
+        "temperature": temperature.unwrap_or(0.7).clamp(0.0, 2.0),
+        "stream": true,
+        "cache_prompt": true,
+        "chat_template_kwargs": { "enable_thinking": thinking.unwrap_or(false) }
+    });
+    if let Some(m) = max_tokens {
+        body["max_tokens"] = json!(m.clamp(64, 16_384));
+    }
+    let resp = reqwest::Client::new()
+        .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
+        .json(&body)
+        .send()
+        .await
+        .map_err(|e| format!("Chat xatosi: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(http_error(resp).await);
+    }
+    stream_chat_response(resp, &cancel, &on_event).await
+}
+
+// ---------------------------------------------------------------------------------------
+// External OpenAI-compatible API mode (e.g. Bitik AI API, vLLM, Ollama, HF endpoint)
+// ---------------------------------------------------------------------------------------
+
+const API_KEYRING_SERVICE: &str = "uz.ma.tarjimon";
+const API_KEYRING_USER: &str = "openai-api-key";
+
+fn api_keyring_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(API_KEYRING_SERVICE, API_KEYRING_USER).map_err(|e| e.to_string())
+}
+
+fn read_api_key() -> Option<String> {
+    api_keyring_entry()
+        .ok()?
+        .get_password()
+        .ok()
+        .filter(|k| !k.trim().is_empty())
+}
+
+fn api_endpoint(base_url: &str) -> Result<String, String> {
+    let trimmed = base_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("API Base URL kiritilmagan".into());
+    }
+    if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
+        return Err("API Base URL http:// yoki https:// bilan boshlanishi kerak".into());
+    }
+    Ok(if trimmed.ends_with("/chat/completions") {
+        trimmed.to_string()
+    } else {
+        format!("{trimmed}/chat/completions")
+    })
+}
+
+/// Saves (or with an empty string, deletes) the API key in the OS keychain.
+#[tauri::command]
+fn api_set_key(value: String) -> Result<(), String> {
+    let entry = api_keyring_entry()?;
+    let value = value.trim();
+    if value.is_empty() {
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(format!("API kalit o'chirilmadi: {e}")),
+        }
+    } else {
+        entry
+            .set_password(value)
+            .map_err(|e| format!("API kalit saqlanmadi: {e}"))
+    }
+}
+
+/// Returns whether an API key is stored; the secret itself never goes back to the UI.
+#[tauri::command]
+fn api_has_key() -> bool {
+    read_api_key().is_some()
+}
+
+/// Sends a streaming OpenAI-compatible chat/vision request to an external API endpoint.
+#[tauri::command]
+async fn api_chat(
+    cancel: State<'_, ChatCancel>,
+    base_url: String,
+    model: String,
+    messages: Vec<ChatTurn>,
+    system: Option<String>,
+    temperature: Option<f32>,
+    max_tokens: Option<u32>,
+    on_event: Channel<ChatEvent>,
+) -> Result<(), String> {
+    let url = api_endpoint(&base_url)?;
+    let model = model.trim();
+    if model.is_empty() {
+        return Err("API model nomi kiritilmagan".into());
+    }
+    cancel.0.store(false, Ordering::SeqCst);
+
+    let mut body = json!({
+        "model": model,
+        "messages": chat_messages(system.as_deref(), &messages)?,
+        "temperature": temperature.unwrap_or(0.0).clamp(0.0, 2.0),
+        "stream": true
+    });
+    if let Some(m) = max_tokens {
+        body["max_tokens"] = json!(m.clamp(64, 16_384));
+    }
+
+    let mut req = reqwest::Client::new().post(&url).json(&body);
+    if let Some(key) = read_api_key() {
+        req = req.bearer_auth(key);
+    }
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("API xatosi: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(http_error(resp).await);
+    }
+    stream_chat_response(resp, &cancel, &on_event).await
+}
+
 #[tauri::command]
 fn stop_chat(cancel: State<'_, ChatCancel>) {
     cancel.0.store(true, Ordering::SeqCst);
@@ -734,6 +841,9 @@ pub fn run() {
             stop_engine,
             translate,
             chat,
+            api_chat,
+            api_set_key,
+            api_has_key,
             stop_chat,
             save_file,
             hf::hf_search,
@@ -894,5 +1004,19 @@ mod tests {
         codes.sort();
         codes.dedup();
         assert_eq!(codes.len(), LANGS.len());
+    }
+
+    #[test]
+    fn api_endpoint_builds() {
+        assert_eq!(
+            api_endpoint("https://api.example.com/v1/").unwrap(),
+            "https://api.example.com/v1/chat/completions"
+        );
+        assert_eq!(
+            api_endpoint("http://localhost:8000/v1/chat/completions").unwrap(),
+            "http://localhost:8000/v1/chat/completions"
+        );
+        assert!(api_endpoint("").is_err());
+        assert!(api_endpoint("ftp://example.com").is_err());
     }
 }
